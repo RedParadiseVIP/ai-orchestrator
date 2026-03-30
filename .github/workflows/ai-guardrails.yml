@@ -1,0 +1,139 @@
+name: ai-guardrails
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+
+jobs:
+  ai-memory-validation:
+    name: Validate AI Memory & Handoff State
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Check required memory files exist
+        run: |
+          for f in \
+            docs/ai-memory/active-task.md \
+            docs/ai-memory/worklog.md \
+            docs/ai-memory/decisions.md; do
+            if [[ ! -f "$f" ]]; then
+              echo "ERROR: Missing required AI memory file: $f"
+              exit 1
+            fi
+          done
+          echo "✅ All required memory files exist"
+
+      - name: Validate active-task.md
+        run: |
+          python3 scripts/ai/validate_active_task.py docs/ai-memory/active-task.md || \
+            echo "WARN: active-task.md has issues (non-blocking on push to main)"
+
+      - name: Check diff scope (codex_to_gemini mode)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_BRANCH: origin/${{ github.base_ref }}
+        run: |
+          git fetch origin ${{ github.base_ref }}
+          python3 scripts/ai/check_scope.py "origin/${{ github.base_ref }}" "codex_to_gemini" || \
+            echo "WARN: Files outside standard scope detected. Review manually."
+
+      - name: Validate LOCK.json (if exists)
+        if: github.event_name == 'pull_request'
+        run: |
+          if [[ -f "docs/ai-memory/LOCK.json" ]]; then
+            BRANCH="${{ github.head_ref }}"
+            python3 scripts/ai/validate_lock.py "codex_to_gemini" "${BRANCH}" "docs/ai-memory/LOCK.json"
+          else
+            echo "WARN: LOCK.json not found (optional)"
+          fi
+
+  run-project-tests:
+    name: Run Project Tests & Linters
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python (for Python projects)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Detect and run tests
+        run: |
+          echo "TODO: Replace this step with your project's test commands."
+          echo "Examples:"
+          echo "  npm ci && npm test"
+          echo "  python -m pytest"
+          echo "  cargo test"
+          
+          # Auto-detect common setups
+          if [[ -f "package.json" ]]; then
+            npm ci && npm test
+          elif [[ -f "requirements.txt" ]] || [[ -f "pyproject.toml" ]]; then
+            pip install -e . && python -m pytest
+          elif [[ -f "Cargo.toml" ]]; then
+            cargo test
+          else
+            echo "No recognized test setup found. Skipping."
+          fi
+
+  gemini-audit-notification:
+    name: Gemini Audit Trigger (Optional)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    needs: [ai-memory-validation, run-project-tests]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check if Gemini audit exists for this task
+        run: |
+          TASK_ID="$(python3 scripts/ai/task_id.py 2>/dev/null || echo 'NONE')"
+          if [[ "$TASK_ID" == "NONE" ]]; then
+            echo "No active task ID found. Skipping Gemini audit check."
+            exit 0
+          fi
+          AUDIT="docs/ai-memory/_inbox/gemini/${TASK_ID}-audit.md"
+          if [[ -f "$AUDIT" ]]; then
+            echo "✅ Gemini audit found for task ${TASK_ID}"
+            cat "$AUDIT"
+          else
+            echo "INFO: No Gemini audit found at ${AUDIT}"
+            echo "      → To trigger: comment '/gemini' in this PR (requires Gemini Code Assist)"
+            echo "      → Or run: bash scripts/ai/generate_handoff.sh ${TASK_ID} and send to Gemini"
+          fi
+
+      - name: Run Gemini CI audit (optional — requires GEMINI_API_KEY secret)
+        if: env.GEMINI_API_KEY != ''
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          TASK_ID="$(python3 scripts/ai/task_id.py 2>/dev/null || echo 'NONE')"
+          PACKET="docs/ai-memory/_handoffs/${TASK_ID}/audit_packet.md"
+          if [[ ! -f "$PACKET" ]]; then
+            echo "No audit packet found to send to Gemini API. Generate with generate_handoff.sh first."
+            exit 0
+          fi
+          echo "Sending audit packet to Gemini API..."
+          PROMPT="$(cat "$PACKET")"
+          RESPONSE=$(curl -s -X POST \
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_API_KEY}" \
+            -H "Content-Type: application/json" \
+            -d "{\"contents\":[{\"parts\":[{\"text\":$(echo "$PROMPT" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')}]}]}")
+          echo "$RESPONSE" | python3 -c "
+import json, sys
+data = json.load(sys.stdin)
+text = data.get('candidates', [{}])[0].get('content', {}).get('parts', [{}])[0].get('text', 'No response')
+print(text)
+" | tee "docs/ai-memory/_inbox/gemini/${TASK_ID}-audit.md" || echo "Could not parse Gemini response."

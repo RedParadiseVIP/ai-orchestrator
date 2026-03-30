@@ -1,0 +1,30 @@
+# Codex Execution Report
+
+## Header
+- **Task ID:** `<TASK_ID>`
+- **Branch:** `<BRANCH_NAME>`
+- **Executed at:** `<ISO-8601>`
+- **Final Status:** SUCCESS | NEEDS_REVIEW | BLOCKED
+
+---
+
+## Changed Files
+
+| File | Action |
+|------|--------|
+| `<path>` | modified/created/deleted |
+
+## Commands Run
+
+```
+<command> — PASS | FAIL
+<output summary>
+```
+
+## Follow-up Steps for Claude
+
+*(List anything Claude needs to do next. Leave empty if none.)*
+
+## Scope-Change Requests
+
+*(If you stopped due to scope expansion needed, describe what needs to change.)*

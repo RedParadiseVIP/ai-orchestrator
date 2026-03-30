@@ -1,0 +1,11 @@
+# AI Framework gitignore additions
+# Add these to your project's .gitignore
+
+# Handoff artifacts (large binary diffs - regenerate as needed)
+docs/ai-memory/_handoffs/*/diff.patch
+docs/ai-memory/_handoffs/*/checks.log
+
+# Keep templates and all .md files tracked
+!docs/ai-memory/_handoffs/TEMPLATE/
+!docs/ai-memory/_handoffs/**/*.md
+!docs/ai-memory/_inbox/**/*.md

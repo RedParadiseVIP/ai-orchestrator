@@ -1,0 +1,48 @@
+# Gemini Audit Report
+
+## Header
+- **Task ID:** `<TASK_ID>`
+- **Audited at:** `<ISO-8601>`
+- **Commit/PR:** `<COMMIT_SHA_OR_PR_URL>`
+
+---
+
+## Summary
+
+*(5–10 lines describing the overall quality and correctness of changes)*
+
+## Must-Fix
+
+*(Issues that MUST be resolved before merging)*
+- `file.ts:42` — description
+
+## Should-Fix
+
+*(Issues worth addressing but non-blocking)*
+- `file.ts:100` — description
+
+## Nice-to-Have
+
+*(Optional improvements)*
+- description
+
+## Questions
+
+*(Requests for clarification or missing test coverage)*
+- ?
+
+## Final Recommendation
+
+`APPROVE` | `REQUEST_CHANGES`
+
+## Machine-readable JSON
+
+```json
+{
+  "task_id": "<TASK_ID>",
+  "recommendation": "APPROVE",
+  "must_fix_count": 0,
+  "should_fix_count": 0,
+  "files": []
+}
+```

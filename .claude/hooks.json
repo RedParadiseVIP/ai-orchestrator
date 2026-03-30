@@ -1,0 +1,13 @@
+{
+  "hooks": [
+    {
+      "matcher": "Write|Edit|MultiEdit",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python3 scripts/ai/guard_memory.py \"$CLAUDE_TOOL_INPUT_PATH\""
+        }
+      ]
+    }
+  ]
+}
