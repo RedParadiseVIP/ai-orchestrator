@@ -1,218 +1,468 @@
-# AI Orchestration Framework
+# AI Orchestrator — Plugin para Claude Code
 
-## Claude (Leader) → Codex (Executor) → Gemini (Auditor)
-
-> Memoria compartida en repo. Handoffs formales. Auditoría antes de merge.
-> Funciona en **cualquier proyecto** y se instala con un solo comando.
-
----
-
-## ¿Qué es esto?
-
-Un framework portable que permite a **tres IAs trabajar en conjunto** sin perder
-coherencia entre sesiones:
-
-| IA              | Rol                 | Zona de escritura                             |
-| --------------- | ------------------- | --------------------------------------------- |
-| **Claude Code** | Líder / Orquestador | `docs/ai-memory/` (memoria principal)         |
-| **Codex**       | Ejecutor            | `docs/ai-memory/_inbox/codex/` (solo results) |
-| **Gemini**      | Auditor             | `docs/ai-memory/_inbox/gemini/` (solo audits) |
-
-La "memoria compartida" vive en Git — no en chats. Cada sesión nueva de Claude
-arranca con contexto fresco desde los archivos versionados.
+> **Claude** lidera · **Codex** ejecuta · **Gemini** audita y construye UI
+>
+> Un plugin de Claude Code reutilizable en cualquier proyecto. Sin APIs pagas.
+> Todo funciona con tus suscripciones actuales.
 
 ---
 
-## Instalación en un proyecto nuevo
+## Qué hace este sistema
 
-### Windows (PowerShell)
+Permite que tres IAs trabajen en conjunto sobre cualquier proyecto de código,
+sin perder contexto entre sesiones, con roles claramente separados:
 
-```powershell
-# En el directorio raíz del proyecto:
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\path\to\ai-framework\install.ps1 -TargetDir .
-```
+| IA | Rol | Herramienta |
+|---|---|---|
+| **Claude** | Líder, planificador, orquestador | Claude Code (VS Code) |
+| **Codex** | Ejecutor — implementa lo que Claude define | Codex CLI (OpenAI) |
+| **Gemini** | Auditor de código + especialista UI/frontend | Gemini CLI (cuenta Google) |
 
-### Linux / Mac (bash)
+La memoria compartida vive en archivos de Git, no en chats. Cada sesión
+arranca con contexto fresco leyendo los archivos versionados.
+
+---
+
+## Requisitos
+
+Antes de instalar, verifica que tienes:
 
 ```bash
-# En el directorio raíz del proyecto:
-bash /path/to/ai-framework/install.sh .
+# 1. Claude Code
+claude --version          # debe ser >= 1.0.33
+
+# 2. Gemini CLI (tu cuenta Google — sin API key)
+gemini --version          # debe estar instalado y autenticado
+
+# 3. Git
+git --version
+
+# 4. Python 3
+python3 --version         # o python en Windows
+
+# 5. Codex CLI (si vas a usarlo como ejecutor)
+codex --version
 ```
 
-El installer copia:
-
-- `CLAUDE.md`, `AGENTS.md`
-- `.gemini/GEMINI.md`
-- `.claude/skills/` (4 skills)
-- `.claude/hooks.json`
-- `docs/ai-memory/` (estructura completa)
-- `scripts/ai/` (8 scripts)
-- `.github/workflows/ai-guardrails.yml`
-
-**No sobreescribe** archivos que ya existen (modo seguro por defecto).
-
-### Post-instalación
-
-1. **Inicializar git** (si no existe):
-   `git init && git add . && git commit -m "chore: init AI orchestration framework"`
-2. **Configurar Gemini Gem**: crea un Gem en gemini.google.com con el contenido
-   de `.gemini/GEMINI.md`
-3. **Opcional**: agregar `GEMINI_API_KEY` a los secrets de GitHub para CI
-   automático
+Si Gemini CLI no está instalado:
+```bash
+npm install -g @google/gemini-cli
+gemini auth login         # autenticar con tu cuenta Google
+```
 
 ---
 
-## Uso día a día
+## Instalación del plugin (una sola vez)
 
-### Flujo estándar por tarea
+El plugin vive en su propio directorio. Puedes clonarlo donde quieras y
+referenciarlo desde cualquier proyecto.
 
-```
-1. INIT       → bash scripts/ai/init_task.sh <slug> [PREFIX]
-2. PLAN       → Claude llena active-task.md (Objective, Scope, Criteria, Plan)
-3. HANDOFF    → /handoff-codex  (skill en Claude Code)
-4. EXECUTE    → Codex trabaja en la rama, escribe result en _inbox/codex/
-5. AUDIT      → /audit-gemini  (skill en Claude Code)
-6. GEMINI     → Gemini audita, deposita reporte en _inbox/gemini/
-7. INCORPORATE → /incorporate-audit  (skill en Claude Code)
-8. DECIDE     → proceed → PR + merge | revise → nuevo ciclo Codex
-```
-
-### Skills de Claude Code (escribir en Claude Code como mensaje)
-
-| Skill                | Qué hace                                           |
-| -------------------- | -------------------------------------------------- |
-| `/handoff-codex`     | Genera paquete Claude→Codex, actualiza LOCK.json   |
-| `/audit-gemini`      | Genera diff.patch + audit_packet.md para Gemini    |
-| `/update-memory`     | Protocolo correcto para editar archivos de memoria |
-| `/incorporate-audit` | Lee auditoría Gemini, decide próxima acción        |
-
-### Scripts de validación
+### Opción A: Clonarlo en una carpeta global (recomendado)
 
 ```bash
-# Iniciar tarea
-bash scripts/ai/init_task.sh add-authentication CAMS
+# Windows — elige una carpeta permanente, por ejemplo:
+cd C:/Users/TU_USUARIO/tools
+git clone https://github.com/RedParadiseVIP/ai-orchestrator.git
 
-# Validar antes de cada handoff
-bash scripts/ai/pre_handoff.sh claude_to_codex
-bash scripts/ai/pre_handoff.sh codex_to_gemini
-bash scripts/ai/pre_handoff.sh gemini_to_claude
+# Mac / Linux
+cd ~/tools
+git clone https://github.com/RedParadiseVIP/ai-orchestrator.git
+```
 
-# Generar paquete de handoff
-bash scripts/ai/generate_handoff.sh
+El plugin está en `ai-orchestrator/ai-orchestrator-plugin/`.
 
-# Obtener Task ID actual
-python3 scripts/ai/task_id.py
+### Opción B: Clonarlo dentro del proyecto actual
+
+```bash
+# En la raíz de tu proyecto:
+git clone https://github.com/RedParadiseVIP/ai-orchestrator.git _orchestrator
+# El plugin queda en: _orchestrator/ai-orchestrator-plugin/
 ```
 
 ---
 
-## Estructura de archivos
+## Agregar a un proyecto nuevo (paso a paso)
 
+Haz esto **una sola vez por proyecto** para inicializar la memoria operativa.
+
+### Paso 1 — Crea la estructura de memoria
+
+```bash
+# En la raíz de tu proyecto:
+mkdir -p docs/ai-memory/_inbox/gemini
+mkdir -p docs/ai-memory/_inbox/codex
+mkdir -p docs/ai-memory/_handoffs/TEMPLATE
+mkdir -p scripts/ai
 ```
-proyecto/
-├── CLAUDE.md                    ← Claude: instrucciones persistentes
-├── AGENTS.md                    ← Codex: instrucciones del ejecutor
-├── .gemini/
-│   └── GEMINI.md                ← Gemini: instrucciones del auditor
-├── .claude/
-│   ├── hooks.json               ← Pre-tool guards
-│   └── skills/
-│       ├── handoff-codex.md     ← /handoff-codex
-│       ├── audit-gemini.md      ← /audit-gemini
-│       ├── update-memory.md     ← /update-memory
-│       └── incorporate-audit.md ← /incorporate-audit
-├── docs/
-│   ├── gemini-audit-prompt.md   ← Prompt template para Gemini web
-│   └── ai-memory/
-│       ├── active-task.md       ← Tarea activa (Claude escribe)
-│       ├── worklog.md           ← Log operacional append-only
-│       ├── decisions.md         ← ADR-lite
-│       ├── LOCK.json            ← Lock de tarea
-│       ├── _handoffs/
-│       │   └── <TASK_ID>/
-│       │       ├── claude_to_codex.md
-│       │       ├── diff.patch
-│       │       ├── checks.log
-│       │       └── audit_packet.md
-│       └── _inbox/
-│           ├── codex/
-│           │   └── <TASK_ID>-result.md    ← Codex escribe aquí
-│           └── gemini/
-│               └── <TASK_ID>-audit.md     ← Gemini escribe aquí
-└── scripts/
-    └── ai/
-        ├── init_task.sh
-        ├── pre_handoff.sh
-        ├── generate_handoff.sh
-        ├── check_scope.py
-        ├── validate_lock.py
-        ├── validate_active_task.py
-        ├── task_id.py
-        └── guard_memory.py
+
+### Paso 2 — Copia los scripts de orquestación
+
+```bash
+# Desde el repo clonado (ajusta la ruta):
+PLUGIN_REPO="C:/Users/TU_USUARIO/tools/ai-orchestrator"
+
+cp "$PLUGIN_REPO/scripts/ai/"*.sh  scripts/ai/
+cp "$PLUGIN_REPO/scripts/ai/"*.py  scripts/ai/
+chmod +x scripts/ai/*.sh
+```
+
+### Paso 3 — Copia los archivos de instrucciones para cada IA
+
+```bash
+# Claude
+cp "$PLUGIN_REPO/CLAUDE.md"   ./CLAUDE.md
+
+# Codex
+cp "$PLUGIN_REPO/AGENTS.md"   ./AGENTS.md
+
+# Gemini
+mkdir -p .gemini
+cp "$PLUGIN_REPO/.gemini/GEMINI.md"  ./.gemini/GEMINI.md
+```
+
+### Paso 4 — Inicializa los archivos de memoria
+
+Crea los siguientes archivos en `docs/ai-memory/`:
+
+**`docs/ai-memory/active-task.md`**
+```markdown
+# Active Task
+
+Task ID: NONE
+Branch: main
+Status: IDLE
+Last updated: (fecha)
+```
+
+**`docs/ai-memory/worklog.md`**
+```markdown
+# Worklog
+
+## Entries
+
+(append-only — las entradas más recientes van arriba)
+```
+
+**`docs/ai-memory/decisions.md`**
+```markdown
+# Decisions (ADR-lite)
+
+## Principles
+
+1. Repo as source of truth
+2. Single writer for memory: only Claude
+3. Scope before execution
+
+## Active Decisions
+
+(agregar ADRs aquí)
+```
+
+**`docs/ai-memory/LOCK.json`**
+```json
+{
+  "task_id": "NONE",
+  "branch": "main",
+  "lock_owner": "none",
+  "status": "FREE",
+  "scope_paths": []
+}
+```
+
+### Paso 5 — Agrega `.gitignore` mínimo
+
+```gitignore
+*.pyc
+__pycache__/
+.env
+```
+
+### Paso 6 — Commit inicial
+
+```bash
+git add docs/ai-memory/ scripts/ai/ CLAUDE.md AGENTS.md .gemini/
+git commit -m "chore: init AI orchestration framework"
 ```
 
 ---
 
-## Reglas de la "constitución"
+## Cargar el plugin en Claude Code
 
-1. **Solo Claude edita**: `active-task.md`, `worklog.md`, `decisions.md`,
-   `LOCK.json`
-2. **Codex y Gemini**: solo escriben en `_inbox/` (append-only, archivos nuevos
-   por tarea)
-3. **Una rama por tarea**: `feature/<TASK_ID>-<slug>` — nunca commits directos a
-   `main`
-4. **Scope antes de ejecutar**: `Allowed paths` definidos en `active-task.md`
-   antes de delegar
-5. **Auditoría antes de mergear**: Gemini debe dar `APPROVE` antes de abrir PR a
-   main
-6. **CLAUDE.md conciso**: workflows detallados van en Skills, no en CLAUDE.md
+Cada vez que abras Claude Code en un proyecto donde quieras usar el plugin,
+cárgalo con el flag `--plugin-dir`:
+
+```bash
+# Desde la raíz de tu proyecto:
+claude --plugin-dir C:/Users/TU_USUARIO/tools/ai-orchestrator/ai-orchestrator-plugin
+
+# O si lo clonaste dentro del proyecto:
+claude --plugin-dir ./_orchestrator/ai-orchestrator-plugin
+```
+
+Verifica que el plugin cargó — escribe en Claude Code:
+```
+/help
+```
+Debes ver los comandos `ai-orchestrator:*` en la lista.
+
+### Cargar automáticamente (VS Code)
+
+Agrega al `settings.json` de tu proyecto (`.vscode/settings.json`):
+```json
+{
+  "claude.pluginDirs": [
+    "C:/Users/TU_USUARIO/tools/ai-orchestrator/ai-orchestrator-plugin"
+  ]
+}
+```
 
 ---
 
-## Configurar Gemini (tres variantes)
+## Flujo diario — implementación general
 
-### Opción 1: Gemini Gem (recomendada, sin CI)
+Este es el ciclo completo para cualquier tarea de código:
 
-1. Ve a gemini.google.com → Explorar Gems → Nueva Gem
-2. Nombre: "[Proyecto] Auditor"
-3. Instrucciones: pega el contenido de `.gemini/GEMINI.md`
-4. Adjunta: `decisions.md` y `active-task.md` como contexto permanente
-5. Para cada auditoría: adjunta
-   `docs/ai-memory/_handoffs/<TASK_ID>/audit_packet.md`
+```
+┌─────────────────────────────────────────────────────────┐
+│  1. INIT     → inicializar tarea                        │
+│  2. PLAN     → Claude define scope y criterios          │
+│  3. HANDOFF  → Claude delega a Codex                    │
+│  4. EXECUTE  → Codex implementa                         │
+│  5. AUDIT    → Claude invoca Gemini para revisar        │
+│  6. DECIDE   → Claude lee auditoría y decide            │
+│  7. MERGE    → PR a main si Gemini aprueba              │
+└─────────────────────────────────────────────────────────┘
+```
 
-### Opción 2: Gemini Code Assist en GitHub PRs
+### 1. Iniciar una tarea nueva
 
-1. Instala "Gemini Code Assist" app en tu repo de GitHub
-2. En PRs: comenta `/gemini` para trigger de auditoría bajo demanda
-3. Copia el resultado a `docs/ai-memory/_inbox/gemini/<TASK_ID>-audit.md`
+```bash
+bash scripts/ai/init_task.sh nombre-de-mi-tarea
+# Crea: rama feature/PROJ-YYYYMMDD-nombre, actualiza active-task.md
+```
 
-### Opción 3: CI automático (Gemini API)
+### 2. Planificar (Claude en VS Code)
 
-1. Agrega `GEMINI_API_KEY` a tus GitHub Secrets
-2. El workflow `.github/workflows/ai-guardrails.yml` enviará el audit_packet y
-   guardará el resultado automáticamente
+Escribe en Claude Code:
+```
+Actualiza active-task.md con:
+- Objective: [qué quiero lograr]
+- Scope → Allowed paths: [qué archivos puede tocar Codex]
+- Acceptance criteria: [cómo sé que está hecho]
+- Current plan: [los pasos]
+```
+
+### 3. Delegar a Codex
+
+Escribe en Claude Code:
+```
+/ai-orchestrator:handoff-codex
+```
+Claude genera `docs/ai-memory/_handoffs/<TASK_ID>/claude_to_codex.md`
+y actualiza `LOCK.json`.
+
+Luego dale ese archivo a Codex:
+```bash
+codex exec - < docs/ai-memory/_handoffs/PROJ-YYYYMMDD-slug/claude_to_codex.md
+```
+
+### 4. Codex ejecuta
+
+Codex trabaja en la rama y escribe su resultado en:
+```
+docs/ai-memory/_inbox/codex/PROJ-YYYYMMDD-slug-result.md
+```
+
+### 5. Invocar auditoría de Gemini
+
+Escribe en Claude Code:
+```
+/ai-orchestrator:audit-gemini
+```
+Este comando:
+- Genera `diff.patch` y `audit_packet.md`
+- **Llama automáticamente a Gemini CLI** (sin API key — usa tu cuenta Google)
+- Guarda el resultado en `docs/ai-memory/_inbox/gemini/<TASK_ID>-audit.md`
+
+También puedes invocar Gemini directamente desde terminal:
+```bash
+bash scripts/ai/gemini-audit.sh PROJ-YYYYMMDD-slug
+```
+
+### 6. Claude incorpora la auditoría
+
+Escribe en Claude Code:
+```
+/ai-orchestrator:incorporate-audit
+```
+Claude lee el reporte y te dice: **PROCEED** / **REVISE** / **ROLLBACK**.
+
+- `PROCEED` → abre PR a main
+- `REVISE` → Codex corrige los must-fix, nuevo ciclo
+- `ROLLBACK` → revertir el branch
+
+### 7. Merge a main
+
+Si la decisión es PROCEED:
+```bash
+git checkout main
+git merge feature/PROJ-YYYYMMDD-slug
+git push origin main
+```
+
+---
+
+## Flujo especial — tareas de UI / frontend
+
+Cuando la tarea es visual o de experiencia de usuario:
+
+```
+┌─────────────────────────────────────────────────────────┐
+│  1. PLAN     → Claude define objetivo visual            │
+│  2. GEMINI   → Gemini genera/modifica la UI             │
+│  3. WIRING   → Codex integra lógica (si aplica)         │
+│  4. REVIEW   → Claude revisa (NO Gemini — no audita     │
+│                su propio trabajo)                       │
+│  5. MERGE    → PR a main                                │
+└─────────────────────────────────────────────────────────┘
+```
+
+Regla clave: **Gemini no audita lo que Gemini escribió.**
+En tareas UI, Claude hace la revisión final.
+
+---
+
+## Comandos disponibles en Claude Code
+
+Una vez cargado el plugin, estos comandos están disponibles:
+
+| Comando | Qué hace |
+|---|---|
+| `/ai-orchestrator:handoff-codex` | Genera paquete Claude → Codex, actualiza LOCK |
+| `/ai-orchestrator:audit-gemini` | Genera diff + llama Gemini CLI automáticamente |
+| `/ai-orchestrator:incorporate-audit` | Lee auditoría Gemini → PROCEED/REVISE/ROLLBACK |
+| `/ai-orchestrator:update-memory` | Protocolo seguro para actualizar memoria |
+
+Escríbelos directamente en la barra de mensaje de Claude Code.
+
+---
+
+## Auditoría con Gemini CLI — cómo funciona
+
+El script `scripts/ai/gemini-audit.sh` hace todo automáticamente:
+
+```bash
+bash scripts/ai/gemini-audit.sh PROJ-YYYYMMDD-slug
+```
+
+1. Lee `docs/ai-memory/_handoffs/<TASK_ID>/audit_packet.md`
+2. Ejecuta `gemini --approval-mode yolo -o text -p "..."` con tu cuenta Google
+3. Reintenta hasta 3 veces si hay error de capacidad (429)
+4. Guarda el resultado en `docs/ai-memory/_inbox/gemini/<TASK_ID>-audit.md`
+
+**No necesita API key.** Usa Gemini Code Assist, que está incluido en tu
+cuenta Google.
+
+El archivo `.gemini/GEMINI.md` define las instrucciones del auditor y se carga
+automáticamente cuando Gemini CLI corre desde la raíz del proyecto.
+
+---
+
+## Estructura de archivos de memoria
+
+```
+docs/ai-memory/
+├── active-task.md          ← tarea activa (solo Claude escribe)
+├── worklog.md              ← log operacional append-only
+├── decisions.md            ← ADRs y principios del proyecto
+├── LOCK.json               ← quién tiene el lock en este momento
+├── _handoffs/
+│   └── PROJ-YYYYMMDD-slug/
+│       ├── claude_to_codex.md  ← instrucciones para Codex
+│       ├── diff.patch          ← cambios realizados
+│       ├── checks.log          ← output de tests
+│       └── audit_packet.md     ← paquete que lee Gemini
+└── _inbox/
+    ├── codex/
+    │   └── PROJ-YYYYMMDD-slug-result.md    ← Codex escribe aquí
+    └── gemini/
+        └── PROJ-YYYYMMDD-slug-audit.md     ← Gemini escribe aquí
+```
+
+---
+
+## Estructura del plugin
+
+```
+ai-orchestrator-plugin/
+├── .claude-plugin/
+│   └── plugin.json           ← manifest (nombre, versión)
+├── commands/                 ← slash commands
+│   ├── handoff-codex.md
+│   ├── audit-gemini.md
+│   ├── incorporate-audit.md
+│   └── update-memory.md
+├── agents/
+│   └── gemini-auditor.md     ← subagente con Modo A (audit) y Modo B (UI)
+└── hooks/
+    └── hooks.json            ← PreToolUse: memory guard
+                              ← UserPromptSubmit: muestra tarea activa
+```
+
+---
+
+## Reglas del sistema
+
+1. **Solo Claude edita**: `active-task.md`, `worklog.md`, `decisions.md`, `LOCK.json`
+2. **Codex y Gemini** solo escriben en `_inbox/` — nunca en memoria principal
+3. **Una rama por tarea**: `feature/<TASK_ID>-<slug>`, nunca commits directos a `main`
+4. **Scope antes de ejecutar**: `Allowed paths` definidos antes de delegar a Codex
+5. **Auditoría antes de mergear**: Gemini debe dar `APPROVE` antes de abrir PR
+6. **Sin ediciones simultáneas**: Codex y Gemini nunca tocan los mismos archivos
+7. **Sin APIs pagas**: todo usa suscripciones ya contratadas
+
+---
+
+## Actualizar el plugin
+
+Para obtener la última versión del plugin:
+
+```bash
+cd C:/Users/TU_USUARIO/tools/ai-orchestrator
+git pull origin master
+```
+
+Los proyectos que referencian el directorio con `--plugin-dir` se actualizan
+automáticamente en la próxima sesión de Claude Code.
 
 ---
 
 ## Preguntas frecuentes
 
-**¿Qué pasa cuando Claude llega a su límite de cuota?**
+**¿El plugin funciona en proyectos que no son de este repo?**
+Sí. El plugin solo provee comandos, agente y hooks. La memoria vive en el
+proyecto donde trabajas. Solo necesitas la carpeta `docs/ai-memory/` y los
+scripts en `scripts/ai/`.
 
-1. Asegúrate que `active-task.md` está actualizado (status + scope)
-2. Corre `bash scripts/ai/generate_handoff.sh` para crear el paquete
-3. Pasa el handoff a Codex — no copies contexto a mano
+**¿Qué pasa si Gemini CLI da error 429 (sin capacidad)?**
+El script reintenta 3 veces con 15 segundos de espera entre intentos. Si
+persiste, espera unos minutos e intenta de nuevo. No es un problema del
+sistema, es saturación del servidor de Gemini en horas pico.
 
-**¿Puedo usarlo sin GitHub Actions?** Sí. Los scripts `pre_handoff.sh` y
-`generate_handoff.sh` funcionan localmente en cualquier proyecto con Git.
+**¿Puedo usar el plugin sin Codex?**
+Sí. En ese caso Claude hace tanto el rol de planificador como el de ejecutor.
+Gemini sigue siendo el auditor. Solo omite los pasos de handoff-codex.
 
-**¿Gemini puede escribir directamente en el repo?** No. La importación de repo
-en Gemini web es read-only. Gemini escribe resultado en su Gem/chat, y tú lo
-copias al `_inbox/gemini/`.
+**¿Los archivos de memoria se versionan en Git?**
+Sí, intencionalmente. Eso permite que cualquier sesión futura retome el estado
+exacto de la tarea. El historial de `worklog.md` es el registro de decisiones.
+
+**¿Cómo sé si el plugin está cargado?**
+Escribe `/help` en Claude Code. Si ves comandos con prefijo `ai-orchestrator:`
+en la lista, el plugin está activo.
 
 ---
 
 ## Licencia
 
-MIT. Úsalo, adáptalo, mejóralo. Si adaptas el framework a un stack específico,
-considera actualizar los scripts de test en `ai-guardrails.yml`.
+MIT — úsalo, adáptalo, mejóralo.
