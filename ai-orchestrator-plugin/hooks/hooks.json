@@ -1,0 +1,25 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c \"import sys,json; d=json.load(sys.stdin); fp=d.get('tool_input',{}).get('file_path',d.get('tool_input',{}).get('path','')); protected={'docs/ai-memory/active-task.md','docs/ai-memory/worklog.md','docs/ai-memory/decisions.md','docs/ai-memory/LOCK.json'}; print('[ai-orchestrator] WARN: editing protected memory file: '+fp, file=sys.stderr) if fp in protected else None\""
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'f=docs/ai-memory/active-task.md; [ -f \"$f\" ] && TASK=$(grep -m1 \"Task ID:\" \"$f\" 2>/dev/null | awk \"{print \\$3}\") && [ -n \"$TASK\" ] && [ \"$TASK\" != \"NONE\" ] && echo \"[ai-orchestrator] Tarea activa: $TASK\" || true'"
+          }
+        ]
+      }
+    ]
+  }
+}

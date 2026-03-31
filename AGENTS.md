@@ -37,7 +37,9 @@ orden**:
 | Correr tests/linters según indique el handoff                            | Editar `docs/ai-memory/active-task.md`, `worklog.md`, `decisions.md`, `LOCK.json` |
 | Escribir tu reporte en `docs/ai-memory/_inbox/codex/<TASK_ID>-result.md` | Hacer commits directos a `main`                                                   |
 | Hacer commits atómicos con mensajes descriptivos                         | Expandir scope silenciosamente                                                    |
-| Pedir scope expansion formal si la necesitas (STOP + reporte)            | Editar `CLAUDE.md` o `AGENTS.md`                                                  |
+| Pedir scope expansion formal si la necesitas (STOP + reporte)            | Editar `CLAUDE.md`, `AGENTS.md` o `.gemini/GEMINI.md`                            |
+| Implementar lógica, wiring, cleanup o integración                        | Tocar archivos de UI que Gemini tenga asignados en ese mismo handoff              |
+| Usar solo herramientas CLI ya disponibles en el entorno local            | Usar APIs externas pagas (OpenAI API, etc.) sin autorización explícita de Claude  |
 
 ---
 

@@ -1,0 +1,9 @@
+{
+  "name": "ai-orchestrator",
+  "description": "Sistema de orquestación Claude + Codex + Gemini. Claude lidera, Codex ejecuta, Gemini audita y construye UI.",
+  "version": "1.0.0",
+  "author": {
+    "name": "redpa"
+  },
+  "homepage": "https://github.com/redpa/ai-orchestrator-plugin"
+}

@@ -114,26 +114,7 @@ jobs:
             echo "      → Or run: bash scripts/ai/generate_handoff.sh ${TASK_ID} and send to Gemini"
           fi
 
-      - name: Run Gemini CI audit (optional — requires GEMINI_API_KEY secret)
-        if: env.GEMINI_API_KEY != ''
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: |
-          TASK_ID="$(python3 scripts/ai/task_id.py 2>/dev/null || echo 'NONE')"
-          PACKET="docs/ai-memory/_handoffs/${TASK_ID}/audit_packet.md"
-          if [[ ! -f "$PACKET" ]]; then
-            echo "No audit packet found to send to Gemini API. Generate with generate_handoff.sh first."
-            exit 0
-          fi
-          echo "Sending audit packet to Gemini API..."
-          PROMPT="$(cat "$PACKET")"
-          RESPONSE=$(curl -s -X POST \
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_API_KEY}" \
-            -H "Content-Type: application/json" \
-            -d "{\"contents\":[{\"parts\":[{\"text\":$(echo "$PROMPT" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')}]}]}")
-          echo "$RESPONSE" | python3 -c "
-import json, sys
-data = json.load(sys.stdin)
-text = data.get('candidates', [{}])[0].get('content', {}).get('parts', [{}])[0].get('text', 'No response')
-print(text)
-" | tee "docs/ai-memory/_inbox/gemini/${TASK_ID}-audit.md" || echo "Could not parse Gemini response."
+      # Gemini CI audit via API key eliminado intencionalmente.
+      # La auditoría se realiza localmente con Gemini CLI (cuenta Google existente):
+      #   bash scripts/ai/gemini-audit.sh <TASK_ID>
+      # No se requiere GEMINI_API_KEY ni facturación adicional.

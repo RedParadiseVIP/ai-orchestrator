@@ -1,0 +1,25 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c \"import sys,json,subprocess; d=json.load(sys.stdin); fp=d.get('tool_input',{}).get('file_path',d.get('tool_input',{}).get('path','')); subprocess.run(['python3','scripts/ai/guard_memory.py',fp]) if fp else None\""
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'TASK=$(grep -m1 \"Task ID:\" docs/ai-memory/active-task.md 2>/dev/null | awk \"{print \\$3}\"); [ -n \"$TASK\" ] && [ \"$TASK\" != \"NONE\" ] && echo \"[Tarea activa: $TASK — docs/ai-memory/active-task.md]\" || true'"
+          }
+        ]
+      }
+    ]
+  }
+}
